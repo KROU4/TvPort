@@ -49,7 +49,7 @@ jobs:
           distribution: microsoft
           java-version: '21'
           architecture: ${{ matrix.architecture }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Java lint
