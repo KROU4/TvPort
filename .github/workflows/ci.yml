@@ -104,14 +104,14 @@ jobs:
               assert json.loads(result.stdout)['mode'] == 'Native', result
               assert len(list(Path(directory).glob('*.ipk'))) == 1
       - name: Upload archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tvport-2.1.0-${{ matrix.rid }}
           path: artifacts/tvport-2.1.0-${{ matrix.rid }}.*
           if-no-files-found: error
       - name: Upload platform-independent JAR
         if: matrix.rid == 'linux-x64'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tvport-2.1.0-jar
           path: build/tvport.jar
