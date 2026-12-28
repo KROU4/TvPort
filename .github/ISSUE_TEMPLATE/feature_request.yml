@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement to TvPort.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use fictional examples. Do not attach APKs, IPKs, application or adapter files, personal data or secrets.
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: Describe the problem or workflow you want to improve.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-behavior
+    attributes:
+      label: Proposed behavior
+      description: Describe the desired result. Include a minimal synthetic example if helpful.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Describe any current workaround or alternative approach.
+    validations:
+      required: false

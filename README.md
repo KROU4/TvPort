@@ -1,4 +1,4 @@
-# TvPort
+[![TvPort packages compatible APK web assets for webOS TV](docs/tvport.png)](https://krou4.github.io/TvPort/)
 
 [![CI](https://github.com/KROU4/TvPort/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KROU4/TvPort/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/KROU4/TvPort)](https://github.com/KROU4/TvPort/releases/latest)
@@ -8,7 +8,7 @@ TvPort is a command-line tool for building **standalone LG webOS TV packages** f
 
 **Compatibility depends on what the APK contains.** The TV runs HTML, CSS and JavaScript. Android bytecode, native libraries and Android services cannot run in this package. If the interface depends on Android, you need an independently developed web frontend.
 
-[Download](https://github.com/KROU4/TvPort/releases/latest) · [Install and run](docs/installation.md) · [Compatibility](docs/compatibility.md) · [Build and test](docs/development.md) · [Changelog](CHANGELOG.md)
+[Overview](https://krou4.github.io/TvPort/) · [Download](https://github.com/KROU4/TvPort/releases/latest) · [Install and run](docs/installation.md) · [Compatibility](docs/compatibility.md) · [Build and test](docs/development.md) · [Changelog](CHANGELOG.md)
 
 ## Quick start
 
@@ -95,6 +95,10 @@ tvport --help
 CI builds the tool and exercises synthetic APK fixtures on six OS and architecture combinations. Static analysis cannot verify playback, remote APIs, device-specific codecs or every remote-control interaction. Test the final package before relying on it.
 
 Only process software you trust and have permission to adapt. The generated app can execute scripts and contact remote services when launched. Keep input files, adapters, generated packages and credentials out of bug reports.
+
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) to submit a fix or request a feature. Please report vulnerabilities privately through the [security policy](SECURITY.md).
 
 ## License
 
