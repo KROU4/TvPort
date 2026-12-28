@@ -42,7 +42,7 @@ def build(target=JAR):
         temporary_jar = staging / "tvport.jar"
         subprocess.run(
             [java_tool("jar"), "--create", "--file", str(temporary_jar), "--main-class", "tvport.Main",
-             "-C", str(classes), "."],
+             "-C", str(classes), ".", "-C", str(ROOT / "src" / "main" / "resources"), "."],
             check=True,
         )
         temporary_jar.replace(target)

@@ -67,38 +67,52 @@ jobs:
                           '-d', str(output), *map(str, sources)], check=True)
       - name: Build
         run: python scripts/build.py
+      - name: Require Chromium for runtime tests
+        if: matrix.rid == 'linux-x64'
+        run: google-chrome --version
       - name: Test
-        run: python Tests/test_cli.py
+        run: python -m unittest discover -s Tests -p "test_*.py" -v
       - name: Package
         run: python scripts/package.py --rid ${{ matrix.rid }}
       - name: Verify the packaged launcher
         shell: python
         run: |
           from pathlib import Path
+          import json
           import shutil
           import subprocess
+          import sys
           import tempfile
+
+          sys.path.insert(0, str(Path('Tests').resolve()))
+          from test_native import write_apk
 
           rid = '${{ matrix.rid }}'
           is_windows = rid.startswith('win-')
           extension = 'zip' if is_windows else 'tar.gz'
-          archive = Path(f'artifacts/tvport-2.0.0-{rid}.{extension}').resolve()
+          archive = Path(f'artifacts/tvport-2.1.0-{rid}.{extension}').resolve()
           with tempfile.TemporaryDirectory(prefix='tvport-release-') as directory:
               shutil.unpack_archive(archive, directory)
               launcher = Path(directory) / ('tvport.cmd' if is_windows else 'tvport')
               command = ['cmd.exe', '/d', '/c', str(launcher), '--version'] if is_windows else [str(launcher), '--version']
               result = subprocess.run(command, cwd=directory, check=True, capture_output=True, text=True)
-              assert result.stdout.strip() == '2.0.0', result
+              assert result.stdout.strip() == '2.1.0', result
+              write_apk(Path(directory) / 'sample.apk', 'org.example.sample', 'MainActivity',
+                        clickable=True, arithmetic=True, multidex=True)
+              result = subprocess.run(command[:-1] + ['convert', 'sample.apk', '--json'],
+                                      cwd=directory, check=True, capture_output=True, text=True)
+              assert json.loads(result.stdout)['mode'] == 'Native', result
+              assert len(list(Path(directory).glob('*.ipk'))) == 1
       - name: Upload archive
         uses: actions/upload-artifact@v4
         with:
-          name: tvport-2.0.0-${{ matrix.rid }}
-          path: artifacts/tvport-2.0.0-${{ matrix.rid }}.*
+          name: tvport-2.1.0-${{ matrix.rid }}
+          path: artifacts/tvport-2.1.0-${{ matrix.rid }}.*
           if-no-files-found: error
       - name: Upload platform-independent JAR
         if: matrix.rid == 'linux-x64'
         uses: actions/upload-artifact@v4
         with:
-          name: tvport-2.0.0-jar
+          name: tvport-2.1.0-jar
           path: build/tvport.jar
           if-no-files-found: error

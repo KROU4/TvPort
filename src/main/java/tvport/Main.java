@@ -8,9 +8,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class Main {
-    static final String VERSION = "2.0.0";
+    static final String VERSION = "2.1.0";
     private static final String HELP = """
-            TvPort — convert supported APK web applications into IPK packages for webOS.
+            TvPort — convert supported Android activities and web assets into webOS IPKs.
 
               tvport inspect <apk> [--web-root <assets/directory> | --adapter <directory>] [--json]
                   Identify the application type and whether conversion is supported.

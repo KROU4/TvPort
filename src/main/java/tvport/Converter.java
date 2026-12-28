@@ -96,9 +96,37 @@ public final class Converter {
                 assets = adapterAssets(adapterDir);
                 if (entryName(assets) == null) throw new IOException("Adapter directory does not contain index.html or index.htm.");
             } else {
+                ZipEntry config = entries.get("assets/capacitor.config.json");
+                if (webRoot == null && config != null && entries.containsKey("classes.dex")
+                        && entries.containsKey("assets/capacitor.plugins.json")
+                        && entries.containsKey("assets/public/index.html")) {
+                    if (config.getSize() > 262144) throw new IOException("Capacitor configuration is too large.");
+                    try {
+                        String url = HostedApp.origin(bytes(zip, config));
+                        if (url != null) {
+                            Analysis analysis = new Analysis(manifest.packageName(), manifest.version(), manifest.title(),
+                                    id, "Hosted", "Uses the HTTPS web client configured by the APK at "
+                                    + URI.create(url).getHost() + ". Requires internet access. Android plugins are unavailable.");
+                            return new Result(analysis, outputDir == null ? null : Ipk.write(analysis, HostedApp.files(url), outputDir));
+                        }
+                    } catch (UnsupportedOperationException ex) {
+                        return unsupported(manifest, id, ex.getMessage(), outputDir);
+                    }
+                }
                 root = selectRoot(webRoot, entries);
-                if (root == null) return unsupported(manifest, id,
-                        "APK does not contain a supported web application. Native Android code cannot run on webOS.", outputDir);
+                if (root == null) {
+                    if (manifest.launcher() == null || !entries.containsKey("classes.dex")) {
+                        return unsupported(manifest, id, "No web entry point or executable Android launcher was found.", outputDir);
+                    }
+                    try {
+                        NativePackage app = NativePackage.compile(manifest, entries, entry -> bytes(zip, entry));
+                        Analysis analysis = new Analysis(manifest.packageName(), manifest.version(), app.title(), id,
+                                "Native", app.details());
+                        return new Result(analysis, outputDir == null ? null : Ipk.write(analysis, app.files(), outputDir));
+                    } catch (UnsupportedOperationException ex) {
+                        return unsupported(manifest, id, ex.getMessage(), outputDir);
+                    }
+                }
                 for (var entry : entries.entrySet()) {
                     if (entry.getKey().startsWith(root)) {
                         ZipEntry source = entry.getValue();

@@ -21,12 +21,57 @@ final class AndroidManifest {
     private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
     private static final int MAX_MANIFEST = 8 * 1024 * 1024;
 
-    record Manifest(String packageName, String version, String title) {}
+    record Manifest(String packageName, String version, String title, String launcher) {}
 
     static Manifest parse(byte[] data) throws IOException {
         if (data.length > MAX_MANIFEST) throw invalid();
         ByteBuffer bytes = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
-        return data.length >= 8 && u16(bytes, 0) == 3 ? parseBinary(bytes) : parseXml(data);
+        Manifest manifest = data.length >= 8 && u16(bytes, 0) == 3 ? parseBinary(bytes) : parseXml(data);
+        String launcher = launcher(AndroidResources.layout(data), manifest.packageName());
+        return new Manifest(manifest.packageName(), manifest.version(), manifest.title(), launcher);
+    }
+
+    private static String launcher(AndroidResources.Node root, String pkg) {
+        for (var application : root.children()) {
+            if (!"application".equals(application.tag()) || disabled(application)) continue;
+            Map<String, AndroidResources.Node> activities = new HashMap<>();
+            for (var component : application.children()) {
+                if ("activity".equals(component.tag())) {
+                    String name = className(pkg, component.attrs().get("name"));
+                    if (name != null) activities.put(name, component);
+                }
+            }
+            for (var component : application.children()) {
+                boolean alias = "activity-alias".equals(component.tag());
+                if (!(alias || "activity".equals(component.tag())) || disabled(component)) continue;
+                String target = className(pkg, component.attrs().get(alias ? "targetActivity" : "name"));
+                if (target == null || alias && activities.containsKey(target) && disabled(activities.get(target))) continue;
+                for (var filter : component.children()) {
+                    if (!"intent-filter".equals(filter.tag())) continue;
+                    boolean main = false;
+                    boolean launcher = false;
+                    for (var intent : filter.children()) {
+                        String name = intent.attrs().get("name");
+                        main |= "action".equals(intent.tag()) && "android.intent.action.MAIN".equals(name);
+                        launcher |= "category".equals(intent.tag()) && ("android.intent.category.LAUNCHER".equals(name) ||
+                                "android.intent.category.LEANBACK_LAUNCHER".equals(name));
+                    }
+                    if (main && launcher) return target;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean disabled(AndroidResources.Node node) {
+        String flag = node.attrs().get("enabled");
+        return "false".equalsIgnoreCase(flag) || "0".equals(flag);
+    }
+
+    private static String className(String pkg, String name) {
+        if (name == null || name.isBlank() || name.startsWith("@")) return null;
+        if (name.startsWith(".")) return pkg + name;
+        return name.indexOf('.') < 0 ? pkg + "." + name : name;
     }
 
     private static Manifest parseXml(byte[] data) throws IOException {
@@ -186,7 +231,7 @@ final class AndroidManifest {
             throw new IOException("Invalid Android package name.");
         }
         return new Manifest(pkg, version == null || version.isBlank() ? (versionCode == null ? "1.0.0" : versionCode) : version,
-                title == null || title.isBlank() || title.startsWith("@") ? pkg : title);
+                title == null || title.isBlank() || title.startsWith("@") ? pkg : title, null);
     }
 
     private static ByteBuffer slice(ByteBuffer bytes, int offset, int length) {

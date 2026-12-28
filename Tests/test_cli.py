@@ -238,7 +238,7 @@ class CliTests(unittest.TestCase):
         self.assertFalse(list(output.rglob('*')))
 
     def test_version(self):
-        self.assertIn('2.0.0', self.cli('--version'))
+        self.assertIn('2.1.0', self.cli('--version'))
 
     def test_help(self):
         text = self.cli('--help')

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from build import ROOT, build, java_tool
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 RIDS = ("win-x64", "win-arm64", "linux-x64", "linux-arm64", "osx-x64", "osx-arm64")
 
 
