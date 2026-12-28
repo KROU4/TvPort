@@ -4,9 +4,9 @@
 [![Latest release](https://img.shields.io/github/v/release/KROU4/TvPort)](https://github.com/KROU4/TvPort/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-TvPort is a command-line tool for building **standalone LG webOS TV packages** from the web content inside compatible Android APKs. It reads the manifest, finds a web entry point, adjusts local resource paths, adds directional focus navigation and writes an IPK. You can inspect a file before creating a package.
+TvPort is a Java command-line tool that converts compatible Android APKs into **standalone LG webOS TV packages**. It can translate a subset of Android Activity code, package embedded web assets or launch an HTTPS client declared in the APK. Run `inspect` to see which path applies.
 
-**Compatibility depends on what the APK contains.** The TV runs HTML, CSS and JavaScript. Android bytecode, native libraries and Android services cannot run in this package. If the interface depends on Android, you need an independently developed web frontend.
+**Native support is experimental.** TvPort translates supported DEX instructions and Android resources into a program that runs inside the IPK. No per-app adapter is required. The runtime covers basic views, input, preferences and VideoView. Complex Android frameworks, JNI libraries and system services remain outside its scope. [See the supported subset](docs/compatibility.md#android-activities).
 
 [Overview](https://krou4.github.io/TvPort/) · [Download](https://github.com/KROU4/TvPort/releases/latest) · [Install and run](docs/installation.md) · [Compatibility](docs/compatibility.md) · [Build and test](docs/development.md) · [Changelog](CHANGELOG.md)
 
@@ -16,11 +16,11 @@ Download the archive for your system and extract it into an empty directory. Eac
 
 | Platform | Intel / AMD x64 | ARM64 |
 | --- | --- | --- |
-| Windows | [ZIP](https://github.com/KROU4/TvPort/releases/download/v2.0.0/tvport-2.0.0-win-x64.zip) | [ZIP](https://github.com/KROU4/TvPort/releases/download/v2.0.0/tvport-2.0.0-win-arm64.zip) |
-| macOS | [Intel](https://github.com/KROU4/TvPort/releases/download/v2.0.0/tvport-2.0.0-osx-x64.tar.gz) | [Apple silicon](https://github.com/KROU4/TvPort/releases/download/v2.0.0/tvport-2.0.0-osx-arm64.tar.gz) |
-| Linux | [tar.gz](https://github.com/KROU4/TvPort/releases/download/v2.0.0/tvport-2.0.0-linux-x64.tar.gz) | [tar.gz](https://github.com/KROU4/TvPort/releases/download/v2.0.0/tvport-2.0.0-linux-arm64.tar.gz) |
+| Windows | [ZIP](https://github.com/KROU4/TvPort/releases/download/v2.1.0/tvport-2.1.0-win-x64.zip) | [ZIP](https://github.com/KROU4/TvPort/releases/download/v2.1.0/tvport-2.1.0-win-arm64.zip) |
+| macOS | [Intel](https://github.com/KROU4/TvPort/releases/download/v2.1.0/tvport-2.1.0-osx-x64.tar.gz) | [Apple silicon](https://github.com/KROU4/TvPort/releases/download/v2.1.0/tvport-2.1.0-osx-arm64.tar.gz) |
+| Linux | [tar.gz](https://github.com/KROU4/TvPort/releases/download/v2.1.0/tvport-2.1.0-linux-x64.tar.gz) | [tar.gz](https://github.com/KROU4/TvPort/releases/download/v2.1.0/tvport-2.1.0-linux-arm64.tar.gz) |
 
-Already have Java 21 or newer? Use the [standalone JAR](https://github.com/KROU4/TvPort/releases/download/v2.0.0/tvport.jar) on any supported JVM. Check your download against [SHA256SUMS](https://github.com/KROU4/TvPort/releases/download/v2.0.0/SHA256SUMS).
+Already have Java 21 or newer? Use the [standalone JAR](https://github.com/KROU4/TvPort/releases/download/v2.1.0/tvport.jar) on any supported JVM. Check your download against [SHA256SUMS](https://github.com/KROU4/TvPort/releases/download/v2.1.0/SHA256SUMS).
 
 ### Windows PowerShell
 
@@ -53,9 +53,17 @@ flowchart TD
     Validate --> Manifest[Read Android XML or binary AXML]
     Manifest --> Choice{Adapter supplied?}
     Choice -->|Yes| Adapter[Read your local web frontend]
-    Choice -->|No| Assets[Find index.html or index.htm in assets]
+    Choice -->|No| Config{Explicit hosted client?}
+    Config -->|Yes| Hosted[Check HTTPS destination]
+    Hosted --> Metadata
+    Config -->|No| Assets{Embedded web entry?}
+    Assets -->|No| Native[Resolve launcher, DEX methods and resources]
+    Native --> Supported{Supported calls and layouts?}
+    Supported -->|Yes| Runtime[Bundle program and TV runtime]
+    Supported -->|No| Stop
+    Runtime --> Metadata
     Adapter --> Check{Compatible web resources?}
-    Assets --> Check
+    Assets -->|Yes| Check
     Check -->|No| Stop[Explain the problem and stop]
     Check -->|Yes| Prepare[Adjust links and add focus navigation]
     Prepare --> Metadata[Write webOS metadata and icons]
@@ -64,9 +72,11 @@ flowchart TD
 
 | Inspection mode | What it means | Next step |
 | --- | --- | --- |
+| `Native` | A supported Activity was translated from DEX. | Test startup, input and any media or lifecycle behavior. |
+| `Hosted` | The APK specifies an HTTPS web client. | Check the destination and network access. The service must stay online. |
 | `Web` | The selected APK directory passed static checks. | Convert it and verify behavior on your target TV. |
 | `Adapter` | You supplied a separate web frontend. The APK provides identity and version information. | Check the adapter directory before packaging. |
-| `Unsupported` | A required web entry point is missing or a known incompatibility was found. | Read `details` and check the [compatibility guide](docs/compatibility.md). |
+| `Unsupported` | No supported launch path was found or a required feature is unavailable. | Read `details` and check the [compatibility guide](docs/compatibility.md). |
 
 ## CLI reference
 

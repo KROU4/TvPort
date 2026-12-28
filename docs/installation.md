@@ -2,14 +2,14 @@
 
 Choose the archive that matches the operating system and CPU of your computer. The IPK is always built for webOS TV. You can package on a computer with a different CPU from the TV.
 
-Download the archive and `SHA256SUMS` from [the same release](https://github.com/KROU4/TvPort/releases/tag/v2.0.0). Run the commands below from the download directory. Use a fresh folder for each version to keep the runtime and JAR in sync.
+Download the archive and `SHA256SUMS` from [the same release](https://github.com/KROU4/TvPort/releases/tag/v2.1.0). Run the commands below from the download directory. Use a fresh folder for each version to keep the runtime and JAR in sync.
 
 ## Windows
 
 Check **Settings → System → About → System type**. Use `win-arm64` on ARM64 devices and `win-x64` on x64 devices.
 
 ```powershell
-$file = 'tvport-2.0.0-win-x64.zip'
+$file = 'tvport-2.1.0-win-x64.zip'
 $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
 if ((Get-Content .\SHA256SUMS) -cnotcontains "$hash  $file") { throw 'Checksum mismatch' }
 Expand-Archive -LiteralPath $file -DestinationPath .\tvport-bin
@@ -23,7 +23,7 @@ Expand-Archive -LiteralPath $file -DestinationPath .\tvport-bin
 Use `osx-arm64` for Apple silicon and `osx-x64` for Intel Macs. Check **About This Mac** if you are unsure.
 
 ```sh
-file=tvport-2.0.0-osx-arm64.tar.gz
+file=tvport-2.1.0-osx-arm64.tar.gz
 grep -F "  $file" SHA256SUMS | shasum -a 256 -c - &&
   mkdir tvport-bin &&
   tar -xzf "$file" -C tvport-bin &&
@@ -35,7 +35,7 @@ grep -F "  $file" SHA256SUMS | shasum -a 256 -c - &&
 Run `uname -m`. Use `linux-x64` for `x86_64` or `linux-arm64` for `aarch64`. The bundled runtimes target glibc-based distributions. For other environments, try the JAR with a compatible local Java runtime.
 
 ```sh
-file=tvport-2.0.0-linux-x64.tar.gz
+file=tvport-2.1.0-linux-x64.tar.gz
 grep -F "  $file" SHA256SUMS | sha256sum -c - &&
   mkdir tvport-bin &&
   tar -xzf "$file" -C tvport-bin &&

@@ -7,7 +7,7 @@
   <meta name="description" content="Inspect compatible Android APKs and build standalone LG webOS TV packages locally with TvPort.">
   <title>TvPort — APK to webOS TV packages</title>
   <link rel="canonical" href="https://krou4.github.io/TvPort/">
-  <meta property="og:title" content="TvPort | Package web assets for webOS TV">
+  <meta property="og:title" content="TvPort | Convert compatible APKs for webOS TV">
   <meta property="og:description" content="Inspect APKs locally and build standalone webOS IPKs on Windows, macOS and Linux.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://krou4.github.io/TvPort/">
@@ -155,7 +155,7 @@
       <div>
         <p class="eyebrow">Open-source command-line toolkit</p>
         <h1 id="hero-title">From APK to webOS TV.</h1>
-        <p class="lead">Build standalone LG webOS TV packages from the web content inside compatible Android APKs. Inspect first, package locally, and test on your TV.</p>
+        <p class="lead">Turn supported Android activities and web apps into standalone LG webOS TV packages. Inspect the APK, build locally and test on your TV.</p>
         <div class="actions">
           <a class="button" href="https://github.com/KROU4/TvPort/releases/latest">Download TvPort <span aria-hidden="true">↗</span></a>
           <a class="button secondary" href="#quick-start">Get started <span aria-hidden="true">↓</span></a>
@@ -165,7 +165,7 @@
       <figure class="illustration">
         <svg viewBox="0 0 540 354" role="img" aria-labelledby="diagram-title diagram-desc" xmlns="http://www.w3.org/2000/svg">
           <title id="diagram-title">Local APK to IPK conversion</title>
-          <desc id="diagram-desc">TvPort inspects an APK archive, extracts compatible web files and builds a standalone IPK package for webOS TV.</desc>
+          <desc id="diagram-desc">TvPort inspects an APK archive, prepares supported activities or web assets and builds a standalone IPK package for webOS TV.</desc>
           <defs>
             <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".75" fill="#8ea995" opacity=".55"/></pattern>
             <marker id="arrow" orient="auto" markerWidth="10" markerHeight="10" refX="8" refY="5"><path d="M2 2 8 5 2 8" stroke="#006b56" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></marker>
@@ -191,7 +191,7 @@
           <text x="244" y="153" fill="#e6f4eb" font-family="monospace" font-size="11">inspect</text>
           <text x="244" y="184" fill="#e6f4eb" font-family="monospace" font-size="11">convert</text>
           <path d="M224 205h78m6 0h18" stroke="#8ed1b6" stroke-width="2" stroke-linecap="round"/>
-          <text x="275.5" y="242" text-anchor="middle" fill="#a4d8c2" font-family="monospace" font-size="10">WEB CONTENT</text>
+          <text x="275.5" y="242" text-anchor="middle" fill="#a4d8c2" font-family="monospace" font-size="10">TV RUNTIME</text>
           <path d="M356 176h25" stroke="#006b56" stroke-width="2" marker-end="url(#arrow)"/>
           <rect x="389" y="107" width="120" height="152" rx="9" fill="#c6d9cd"/>
           <rect x="385" y="101" width="125" height="152" rx="9" fill="#f6f7f2" stroke="#789b83"/>
@@ -203,7 +203,7 @@
           <rect x="210" y="293" width="120" height="22" rx="11" fill="#e4ede3" stroke="#9db5a5"/>
           <text x="270" y="307" text-anchor="middle" fill="#415e51" font-family="monospace" font-size="10">ON YOUR COMPUTER</text>
         </svg>
-        <figcaption><span>APK → web files → IPK</span><span>Compatible web content only</span></figcaption>
+        <figcaption><span>APK → TV app → IPK</span><span>Check compatibility first</span></figcaption>
       </figure>
     </section>
     <section class="section" aria-labelledby="features-title">
@@ -220,8 +220,8 @@
           </li>
           <li>
             <svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect x="3" y="4" width="30" height="27" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M3 11h30M8 7.5h3m3 0h3m-3 10-4 4 4 4m8-8 4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <h3>Prepare web assets</h3>
-            <p>Adjust recognized local resource paths, add directional focus navigation and use either embedded web assets or your own web frontend.</p>
+            <h3>Prepare the TV app</h3>
+            <p>Translate supported Android logic and layouts, package local web assets or open a configured HTTPS client.</p>
           </li>
           <li>
             <svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="m18 3 14 7.5v15L18 33 4 25.5v-15L18 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m4 10.5 14 7.5 14-7.5M18 18v15M11 7l14 7.5v7" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -274,13 +274,15 @@
         </div>
         <div class="compat-grid">
           <dl class="modes">
+            <div class="mode"><dt>Native</dt><dd>Experimental translation of supported Android activities, views and event handlers into a program bundled with the TV runtime.</dd></div>
+            <div class="mode"><dt>Hosted</dt><dd>The APK declares an HTTPS client. It requires internet access and depends on the remote site.</dd></div>
             <div class="mode"><dt>Web</dt><dd>A web entry point passed the static checks. Use <code>--web-root</code> to select a different web asset directory inside the APK.</dd></div>
             <div class="mode"><dt>Adapter</dt><dd>Package your independently developed web frontend using <code>--adapter</code>. The APK supplies identity and version information.</dd></div>
             <div class="mode"><dt>Unsupported</dt><dd>A required entry point is missing or a known incompatibility was found. Read the inspection details before continuing.</dd></div>
           </dl>
           <aside class="limits" aria-labelledby="limits-title">
             <h3 id="limits-title">What you need to know</h3>
-            <p>webOS runs HTML, CSS and JavaScript. Android bytecode, native libraries and Android services cannot run in the generated package.</p>
+            <p>The IPK runs on the webOS browser engine. Native translation handles selected DEX instructions and Android APIs. JNI libraries, Compose and Android services are unsupported.</p>
             <p>Static analysis cannot guarantee execution on a particular TV. Verify browser support, navigation, network access and media playback on the actual device.</p>
             <p>Process trusted software you have permission to adapt. TvPort runs locally, with no APK upload required.</p>
             <a href="https://github.com/KROU4/TvPort/blob/main/docs/compatibility.md">Read the compatibility guide ↗</a>

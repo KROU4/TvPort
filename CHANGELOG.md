@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0
+
+- Added experimental automatic translation for supported Android activities, including multi-DEX input, resource tables, XML layouts and click handlers.
+- Bundled a webOS runtime for translated logic, TV controls, selected preferences and VideoView playback.
+- Added a separate Hosted inspection mode for compatible APKs that declare an HTTPS web client.
+- Extended CLI tests with synthetic DEX programs, browser interaction and unsupported-input checks.
+
+Scripts that read JSON should handle the new `Native` and `Hosted` modes. Existing web and adapter commands remain available.
+
 ## 2.0.0
 
 - Built the command-line tool in Java 21 with a portable JAR and self-contained Windows, macOS and Linux distributions for x64 and ARM64.

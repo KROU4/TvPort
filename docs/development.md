@@ -11,10 +11,10 @@ git clone https://github.com/KROU4/TvPort.git
 cd TvPort
 python scripts/build.py
 java -jar build/tvport.jar --version
-python Tests/test_cli.py
+python -m unittest discover -s Tests -p "test_*.py" -v
 ```
 
-The build targets Java 21. The test suite creates temporary synthetic archives, runs the public CLI and independently reads the resulting ar members, gzip streams, tar records, JSON and PNG files. It checks XML and binary AXML, asset selection, browser dependencies, unsafe inputs, output collisions, options and exit codes.
+The build targets Java 21. The test suite creates temporary synthetic archives, runs the public CLI and independently reads the resulting ar members, gzip streams, tar records, JSON and PNG files. It checks XML and binary AXML, asset selection, browser dependencies, unsafe inputs, output collisions, options and exit codes. The native tests generate small DEX programs and resource tables, then inspect the translated code and exercise the resulting pages when a supported headless browser is available.
 
 ## Build a distribution
 
@@ -40,9 +40,16 @@ The script builds a fresh JAR, creates a runtime with `jlink`, checks the launch
 | `Analysis.java` | Inspection result shared by both commands |
 | `ZipMetadata.java` | Central directory checks, including Unix file types |
 | `AndroidManifest.java` | XML and AXML parsing |
+| `AndroidResources.java` | Resource table, launcher XML and layout decoding |
+| `DexFile.java`, `DexInstructions.java` | Read DEX records, validate branches and lower register instructions |
+| `NativeCompiler.java`, `AndroidApi.java` | Reachability, dispatch and supported framework calls |
+| `NativePackage.java` | Link translated methods, resources and the JavaScript runtime |
+| `HostedApp.java` | Parse the configured HTTPS client and create its launch files |
 | `Converter.java` | Asset selection, dependency checks, URL rewriting and navigation |
 | `Ipk.java` | Metadata, icons, compressed tar archives and IPK publication |
 | `Json.java` | JSON escaping and serialization |
+
+The interpreter lives in `src/main/resources/tvport/runtime.js`. Keep the Java API list and runtime behavior in sync. Add positive and negative fixtures when expanding instruction or framework support. Exercise callbacks in a browser and inspect the resulting UI.
 
 ```mermaid
 flowchart TD
