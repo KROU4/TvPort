@@ -2,7 +2,6 @@ import base64
 import hashlib
 import io
 import json
-from pathlib import Path
 import struct
 import subprocess
 import tarfile
@@ -11,7 +10,7 @@ import unittest
 import warnings
 import zipfile
 import zlib
-
+from pathlib import Path
 
 JAR = Path(__file__).resolve().parents[1] / 'build' / 'tvport.jar'
 PACKAGE = 'com.example.site'
@@ -99,8 +98,8 @@ class CliTests(unittest.TestCase):
                 archive.writestr('AndroidManifest.xml', manifest)
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore', UserWarning)
-                for name, value in entries:
-                    archive.writestr(name, value)
+                for entry_name, value in entries:
+                    archive.writestr(entry_name, value)
         return path
 
     def web(self, root='assets/www', page=PAGE, script=SCRIPT, main='index.html', extra=(), manifest=MANIFEST):
@@ -110,7 +109,7 @@ class CliTests(unittest.TestCase):
 
     def cli(self, *args, code=0, json_error=False):
         result = subprocess.run(['java', '-jar', str(JAR), *map(str, args)], cwd=self.root,
-                                capture_output=True, encoding='utf-8', timeout=60)
+                                capture_output=True, encoding='utf-8', timeout=60, check=False)
         self.assertEqual(result.returncode, code, result.stderr + result.stdout)
         if code:
             self.assertEqual(result.stdout.strip(), '')

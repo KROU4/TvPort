@@ -97,14 +97,16 @@ final class Ipk {
         } catch (UnsupportedOperationException | IOException ignored) {
             // Some filesystems (including FAT) do not support hard links.
         }
-        try (OutputStream output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+        OutputStream output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        try (output) {
+            Files.copy(source, output);
+        } catch (IOException ex) {
             try {
-                Files.copy(source, output);
-            } catch (IOException ex) {
-                output.close();
                 Files.deleteIfExists(target);
-                throw ex;
+            } catch (IOException cleanupError) {
+                ex.addSuppressed(cleanupError);
             }
+            throw ex;
         }
     }
 

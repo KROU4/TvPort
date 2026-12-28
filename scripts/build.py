@@ -2,10 +2,10 @@
 """Build the Java 21 TvPort application without external dependencies."""
 
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"

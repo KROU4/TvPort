@@ -3,7 +3,6 @@
 
 import argparse
 import os
-from pathlib import Path
 import platform
 import re
 import shutil
@@ -11,6 +10,7 @@ import subprocess
 import tarfile
 import tempfile
 import zipfile
+from pathlib import Path
 
 from build import ROOT, build, java_tool
 
