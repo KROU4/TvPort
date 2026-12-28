@@ -1,0 +1,37 @@
+# Local inputs, private adapters and generated packages
+/work/
+/input/
+/dist/
+/artifacts/
+/build/
+/out/
+/adapters/
+*.apk
+*.ipk
+*.jar
+*.class
+
+# Editor and Python caches
+.idea/
+.vscode/
+*.iml
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# Local credentials
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.token
+*.secret
+secrets.json
+credentials.json
