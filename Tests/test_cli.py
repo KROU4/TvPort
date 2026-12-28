@@ -338,6 +338,70 @@ class CliTests(unittest.TestCase):
     def test_missing_local_absolute_script(self):
         self.unsupported(self.web(page='<html><script src="/absent.js"></script></html>'))
 
+    def test_required_android_bridge_in_module(self):
+        page = '<html><script type="module" src="main.mjs"></script></html>'
+        self.unsupported(self.web(page=page, extra=[('assets/www/main.mjs', 'AndroidBridge.copy("sample");')]))
+
+    def test_missing_dot_relative_script(self):
+        self.unsupported(self.web(page='<html><script src="./app.js"></script></html>'))
+
+    def test_missing_android_asset_script(self):
+        page = '<html><script src="file:///android_asset/www/app.js"></script></html>'
+        self.unsupported(self.web(page=page))
+
+    def test_relative_module_with_query_and_fragment(self):
+        source = './main.mjs?v=1#test'
+        page = f'<html><script type="module" src="{source}"></script></html>'
+        module = 'export const value = 42;'
+        app, files = self.convert(self.web(page=page, extra=[('assets/www/main.mjs', module)]))
+        self.assertIn(f'src="{source}"', files[app['main']].decode())
+        self.assertEqual(files['main.mjs'].decode(), module)
+
+    def test_relative_script_resolves_against_base(self):
+        page = '<html><head><base href="./js/"><script src="site.js"></script></head></html>'
+        app, files = self.convert(self.web(page=page))
+        text = files[app['main']].decode()
+        self.assertIn('<base href="./js/">', text)
+        self.assertIn('src="site.js"', text)
+        self.assertEqual(files['js/site.js'].decode(), SCRIPT)
+
+    def test_missing_script_relative_to_base(self):
+        page = '<html><head><base href="./missing/"><script src="site.js"></script></head></html>'
+        self.unsupported(self.web(page=page))
+
+    def test_nested_page_root_base_resolves_to_package_root(self):
+        page = '<html><head><base href="/"><script src="js/site.js"></script></head></html>'
+        _, files = self.convert(self.web(extra=[('assets/www/pages/about.html', page)]))
+        text = files['pages/about.html'].decode()
+        self.assertIn('<base href="../">', text)
+        self.assertIn('src="js/site.js"', text)
+        self.assertEqual(files['js/site.js'].decode(), SCRIPT)
+
+    def test_external_script_schemes_are_preserved(self):
+        sources = ('https://example.org/main.js', 'data:text/javascript,void(0)', '//example.org/main.js')
+        page = '<html>' + ''.join(f'<script src="{source}"></script>' for source in sources) + '</html>'
+        app, files = self.convert(self.web(page=page))
+        text = files[app['main']].decode()
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertIn(f'src="{source}"', text)
+
+    def test_remote_control_script_ignores_head_in_javascript_string(self):
+        inline = '<script>window.markup = "<head>";</script>'
+        page = '<!doctype html><html><body>' + inline + '</body></html>'
+        app, files = self.convert(self.web(page=page))
+        text = files[app['main']].decode()
+        self.assertIn(inline, text)
+        self.assertRegex(text, r'(?s)<html>\s*<head>.*keydown.*</head>\s*<body>')
+
+    def test_remote_control_script_ignores_head_in_comment(self):
+        comment = '<!-- <head> placeholder -->'
+        page = '<!doctype html>' + comment + '<html><head></head><body></body></html>'
+        app, files = self.convert(self.web(page=page))
+        text = files[app['main']].decode()
+        self.assertIn(comment, text)
+        self.assertRegex(text, r'(?s)<html>\s*<head>.*keydown.*</head>')
+
     def test_native_apk(self):
         self.unsupported(self.apk([('classes.dex', b'dex\n')]))
 

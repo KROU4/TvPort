@@ -138,12 +138,31 @@ final class Ipk {
         ByteBuffer header = ByteBuffer.wrap(bytes);
         if (header.getInt(8) != 13 || header.getInt(12) != 0x49484452
                 || header.getInt(16) != size || header.getInt(20) != size) return false;
+        if (!validPngChunks(bytes)) return false;
         try {
             var image = ImageIO.read(new ByteArrayInputStream(bytes));
             return image != null && image.getWidth() == size && image.getHeight() == size;
         } catch (IOException | RuntimeException ex) {
             return false;
         }
+    }
+
+    private static boolean validPngChunks(byte[] bytes) {
+        ByteBuffer data = ByteBuffer.wrap(bytes);
+        boolean hasImageData = false;
+        int offset = PNG_SIGNATURE.length;
+        while (offset <= bytes.length - 12) {
+            int length = data.getInt(offset);
+            int type = data.getInt(offset + 4);
+            if (length < 0 || length > bytes.length - offset - 12) return false;
+            var crc = new CRC32();
+            crc.update(bytes, offset + 4, length + 4);
+            if (crc.getValue() != Integer.toUnsignedLong(data.getInt(offset + length + 8))) return false;
+            if (type == 0x49444154) hasImageData = true; // IDAT
+            offset += length + 12;
+            if (type == 0x49454e44) return length == 0 && hasImageData && offset == bytes.length; // IEND
+        }
+        return false;
     }
 
     private static void writeTarMember(OutputStream output, String name, Map<String, byte[]> files, Path destination)

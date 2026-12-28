@@ -37,7 +37,7 @@ jobs:
           - runner: macos-26-intel
             rid: osx-x64
             architecture: x64
-          - runner: macos-15
+          - runner: macos-latest
             rid: osx-arm64
             architecture: aarch64
     runs-on: ${{ matrix.runner }}

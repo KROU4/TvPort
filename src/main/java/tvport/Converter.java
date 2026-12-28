@@ -2,6 +2,8 @@ package tvport;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
@@ -12,6 +14,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -49,18 +52,13 @@ public final class Converter {
             "catch\\s*\\(\\s*[\\w$]+\\s*\\)\\s*\\{\\s*(?:(?!AndroidBridge\\b)[\\w$]+\\s*\\(\\s*false\\s*\\)\\s*;\\s*)?\\}" +
             CLIPBOARD_FALLBACK);
     private static final Pattern LOCAL_API = Pattern.compile("['\"`]/api/");
-    private static final Pattern ROOT_SCRIPT = insensitive("<script\\b[^>]*?\\ssrc\\s*=\\s*(?:[\"']/(?!/)([^\"']+)[\"']|/(?!/)([^\\s>]+))");
-    private static final Pattern UNQUOTED_ROOT_SCRIPT = insensitive("(<script\\b[^>]*?\\ssrc\\s*=\\s*)/(?!/)([^\\s>]+)");
-
-    private static final Pattern ABSOLUTE_ATTRIBUTE = insensitive("(\\b(?:src|href|poster|action)\\s*=\\s*[\"'])/(?!/)([^\"']+)");
     private static final Pattern ROOT_CSS = insensitive("(url\\(\\s*[\"']?)/(?!/)([^\\s\"')]+)");
-    private static final Pattern ANDROID_ATTRIBUTE = insensitive("(\\b(?:src|href|poster|action)\\s*=\\s*[\"'])file:///android_asset/([^\"']*)");
     private static final Pattern ANDROID_CSS = insensitive("(url\\(\\s*[\"']?)file:///android_asset/([^\\s\"')]+)");
-    private static final Pattern ANDROID_BASE = insensitive("(<base\\b[^>]*\\bhref\\s*=\\s*[\"'])file:///android_asset/([^\"']*)(?=[\"'])");
-    private static final Pattern ROOT_BASE = insensitive("(<base\\b[^>]*\\bhref\\s*=\\s*[\"'])/([\"'])");
-    private static final Pattern HEAD = insensitive("<head\\b[^>]*>");
-    private static final Pattern HTML = insensitive("<html\\b[^>]*>");
-    private static final Pattern DOCTYPE = insensitive("^\\uFEFF?\\s*<!doctype\\b[^>]*>");
+    private static final Pattern ATTRIBUTE = Pattern.compile("\\s+([^\\s=<>/\"']+)(?:\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+)))?");
+    private static final Pattern TAG_NAME = Pattern.compile("</?([A-Za-z][A-Za-z0-9:-]*)");
+    private static final Set<String> RAW_TEXT_TAGS = Set.of("script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes");
+    private static final Set<String> URL_ATTRIBUTES = Set.of("src", "href", "poster", "action");
+    private static final String ANDROID_ASSET = "file:///android_asset/";
 
     public record Result(Analysis analysis, Path outputPath) {}
 
@@ -128,7 +126,7 @@ public final class Converter {
                 if (lower.startsWith("appinfo.json/") || (lower.equals("appinfo.json") && !name.equals("appinfo.json"))) {
                     throw new IOException("Web resources conflict with IPK metadata.");
                 }
-                boolean js = lower.endsWith(".js");
+                boolean js = lower.endsWith(".js") || lower.endsWith(".mjs") || lower.endsWith(".cjs");
                 if (!js && !lower.endsWith(".html") && !lower.endsWith(".htm")) continue;
                 String text = decodeText(entry.getValue().read());
                 String bridgeCheck = exemptClipboard(OPTIONAL_CLIPBOARD, text);
@@ -139,11 +137,17 @@ public final class Converter {
                 if (LOCAL_API.matcher(text).find()) return unsupported(manifest, id, location +
                         "Web application uses a local /api/ backend that is unavailable when launched from a file.", outputDir);
                 if (!js) {
-                    Matcher scripts = ROOT_SCRIPT.matcher(text);
-                    while (scripts.find()) {
-                        String path = withoutSuffix(scripts.group(1) != null ? scripts.group(1) : scripts.group(2));
-                        if (!assets.containsKey(path)) return unsupported(manifest, id, location +
-                                "Missing JavaScript resource /" + path + " required to launch the page.", outputDir);
+                    List<HtmlTag> tags = htmlTags(text);
+                    WebLink base = webBase(tags, name, root);
+                    for (HtmlTag tag : tags) {
+                        if (!tag.name().equals("script")) continue;
+                        HtmlAttribute src = tag.attribute("src");
+                        if (src == null) continue;
+                        WebLink link = resolveLink(src.value(), base, root);
+                        if (!link.external() && (link.path() == null || !assets.containsKey(link.path()))) {
+                            return unsupported(manifest, id, location +
+                                    "Missing JavaScript resource " + src.value() + " required to launch the page.", outputDir);
+                        }
                     }
                 }
             }
@@ -362,6 +366,188 @@ public final class Converter {
         return pattern.matcher(text).replaceAll(match -> Matcher.quoteReplacement(replacement.apply(match)));
     }
 
+    private record HtmlAttribute(String name, String value, int start, int end) {}
+
+    private record HtmlTag(String name, int start, int end, List<HtmlAttribute> attributes) {
+        HtmlAttribute attribute(String name) {
+            for (HtmlAttribute attribute : attributes) if (attribute.name().equals(name)) return attribute;
+            return null;
+        }
+    }
+
+    private record WebLink(boolean external, String path, String suffix) {}
+
+    /** Read actual start tags, skipping comments, closing tags and raw-text contents. */
+    private static List<HtmlTag> htmlTags(String text) {
+        List<HtmlTag> tags = new ArrayList<>();
+        Matcher names = TAG_NAME.matcher(text);
+        Matcher attributes = ATTRIBUTE.matcher(text);
+        int position = 0;
+        while ((position = text.indexOf('<', position)) >= 0) {
+            if (text.startsWith("<!--", position)) {
+                int end = text.indexOf("-->", position + 4);
+                if (end < 0) break;
+                position = end + 3;
+                continue;
+            }
+            names.region(position, text.length());
+            if (!names.lookingAt()) {
+                position++;
+                continue;
+            }
+            String name = names.group(1).toLowerCase(Locale.ROOT);
+            int end = tagEnd(text, names.end());
+            if (end < 0) break;
+            boolean closing = text.charAt(position + 1) == '/';
+            if (!closing) {
+                List<HtmlAttribute> values = new ArrayList<>();
+                attributes.region(names.end(), end - 1);
+                while (attributes.find()) {
+                    int group = attributes.group(2) != null ? 2 : attributes.group(3) != null ? 3 : 4;
+                    if (attributes.group(group) != null) values.add(new HtmlAttribute(
+                            attributes.group(1).toLowerCase(Locale.ROOT), attributes.group(group),
+                            attributes.start(group), attributes.end(group)));
+                }
+                tags.add(new HtmlTag(name, position, end, values));
+            }
+            position = end;
+            if (!closing && RAW_TEXT_TAGS.contains(name)) {
+                Matcher close = insensitive("</" + name + "(?=[\\s>/])").matcher(text);
+                close.region(position, text.length());
+                if (!close.find()) break;
+                position = close.start();
+            }
+        }
+        return tags;
+    }
+
+    private static int tagEnd(String text, int start) {
+        char quote = 0;
+        for (int i = start; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (quote != 0) {
+                if (ch == quote) quote = 0;
+            } else if (ch == '\'' || ch == '"') {
+                quote = ch;
+            } else if (ch == '>') {
+                return i + 1;
+            }
+        }
+        return -1;
+    }
+
+    private static WebLink webBase(List<HtmlTag> tags, String document, String root) {
+        WebLink original = new WebLink(false, document, "");
+        for (HtmlTag tag : tags) {
+            if (!tag.name().equals("base")) continue;
+            HtmlAttribute href = tag.attribute("href");
+            if (href != null) return resolveLink(href.value(), original, root);
+        }
+        return original;
+    }
+
+    private static WebLink resolveLink(String value, WebLink base, String root) {
+        String url = value.strip();
+        String path = withoutSuffix(url);
+        String suffix = url.substring(path.length());
+        boolean android = path.regionMatches(true, 0, ANDROID_ASSET, 0, ANDROID_ASSET.length());
+        if (!android && (path.startsWith("//") || path.matches("(?i)[a-z][a-z0-9+.-]*:.*"))) {
+            if (path.regionMatches(true, 0, "file:", 0, 5)) return new WebLink(false, null, suffix);
+            return new WebLink(true, null, suffix);
+        }
+        if (base.external()) {
+            return android ? new WebLink(false, null, suffix) : new WebLink(true, null, suffix);
+        }
+        if (base.path() == null) return new WebLink(false, null, suffix);
+        try {
+            String encoded = android ? path.substring(ANDROID_ASSET.length()) : path;
+            String decoded = new URI(encoded.replace(" ", "%20")).getPath();
+            if (decoded == null || decoded.indexOf('\\') >= 0) return new WebLink(false, null, suffix);
+            String candidate;
+            if (android) {
+                String full = normalizeLinkPath("assets/" + decoded);
+                candidate = full != null && full.startsWith(root) ? full.substring(root.length()) : null;
+            } else if (decoded.isEmpty()) {
+                candidate = base.path();
+            } else if (decoded.startsWith("/")) {
+                candidate = normalizeLinkPath(decoded.substring(1));
+            } else {
+                candidate = normalizeLinkPath(directory(base.path()) + decoded);
+            }
+            return new WebLink(false, candidate, suffix);
+        } catch (URISyntaxException e) {
+            return new WebLink(false, null, suffix);
+        }
+    }
+
+    private static String directory(String path) {
+        return path.substring(0, path.lastIndexOf('/') + 1);
+    }
+
+    private static String normalizeLinkPath(String path) {
+        List<String> parts = new ArrayList<>();
+        for (String part : path.split("/", -1)) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (part.equals("..")) {
+                if (parts.isEmpty()) return null;
+                parts.removeLast();
+            } else {
+                parts.add(part);
+            }
+        }
+        String result = String.join("/", parts);
+        if (!result.isEmpty() && (path.endsWith("/") || path.endsWith("/.") || path.endsWith("/.."))) result += "/";
+        return result;
+    }
+
+    private static String relativeUrl(String fromDirectory, WebLink link) {
+        String target = "../".repeat((int) fromDirectory.chars().filter(ch -> ch == '/').count()) + link.path();
+        if (target.isEmpty()) target = "./";
+        try {
+            return new URI(null, null, target, null).toASCIIString() + link.suffix();
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    private static boolean rootLink(String value) {
+        String url = value.strip();
+        return (url.startsWith("/") && !url.startsWith("//")) ||
+                url.regionMatches(true, 0, ANDROID_ASSET, 0, ANDROID_ASSET.length());
+    }
+
+    private record HtmlEdit(int start, int end, String replacement) {}
+
+    private static String rewriteHtmlLinks(String text, String name, String root, Map<String, byte[]> files) {
+        List<HtmlTag> tags = htmlTags(text);
+        WebLink base = webBase(tags, name, root);
+        if (base.external() || base.path() == null) return text;
+        List<HtmlEdit> edits = new ArrayList<>();
+        boolean firstBase = true;
+        for (HtmlTag tag : tags) {
+            if (tag.name().equals("base")) {
+                HtmlAttribute href = tag.attribute("href");
+                if (firstBase && href != null) {
+                    firstBase = false;
+                    if (rootLink(href.value())) {
+                        edits.add(new HtmlEdit(href.start(), href.end(), relativeUrl(directory(name), base)));
+                    }
+                }
+                continue;
+            }
+            for (HtmlAttribute attribute : tag.attributes()) {
+                if (!URL_ATTRIBUTES.contains(attribute.name()) || !rootLink(attribute.value())) continue;
+                WebLink target = resolveLink(attribute.value(), base, root);
+                if (target.path() != null && files.containsKey(target.path())) {
+                    edits.add(new HtmlEdit(attribute.start(), attribute.end(), relativeUrl(directory(base.path()), target)));
+                }
+            }
+        }
+        StringBuilder rewritten = new StringBuilder(text);
+        for (HtmlEdit edit : edits.reversed()) rewritten.replace(edit.start(), edit.end(), edit.replacement());
+        return rewritten.toString();
+    }
+
     private static void adaptWeb(Map<String, byte[]> files, String root, String main) {
         for (var entry : files.entrySet()) {
             String name = entry.getKey();
@@ -376,39 +562,58 @@ public final class Converter {
                 continue;
             }
             String original = text;
-            String relative = "../".repeat((int) name.chars().filter(ch -> ch == '/').count());
-            Function<MatchResult, String> rootLink = match -> {
-                String path = match.group(2);
-                return files.containsKey(withoutSuffix(path)) ? match.group(1) + relative + path : match.group();
-            };
-            Function<MatchResult, String> androidLink = match -> {
-                String path = "assets/" + match.group(2);
-                if (!path.startsWith(root)) return match.group();
-                String local = path.substring(root.length());
-                return files.containsKey(withoutSuffix(local)) ? match.group(1) + relative + local : match.group();
-            };
-            if (html) {
-                text = replace(ANDROID_BASE, text, match -> ("assets/" + match.group(2)).equals(root)
-                        ? match.group(1) + (relative.isEmpty() ? "./" : relative) : match.group());
-                text = replace(ANDROID_ATTRIBUTE, text, androidLink);
-                text = replace(ABSOLUTE_ATTRIBUTE, text, rootLink);
-                text = replace(UNQUOTED_ROOT_SCRIPT, text, rootLink);
-                text = ROOT_BASE.matcher(text).replaceAll("$1./$2");
+            WebLink base = html ? webBase(htmlTags(text), name, root) : new WebLink(false, name, "");
+            if (html) text = rewriteHtmlLinks(text, name, root, files);
+            if (!base.external() && base.path() != null) {
+                Function<MatchResult, String> rootCss = match -> {
+                    WebLink link = resolveLink("/" + match.group(2), base, root);
+                    return link.path() != null && files.containsKey(link.path())
+                            ? match.group(1) + relativeUrl(directory(base.path()), link) : match.group();
+                };
+                Function<MatchResult, String> androidCss = match -> {
+                    WebLink link = resolveLink(ANDROID_ASSET + match.group(2), base, root);
+                    return link.path() != null && files.containsKey(link.path())
+                            ? match.group(1) + relativeUrl(directory(base.path()), link) : match.group();
+                };
+                text = replace(ANDROID_CSS, text, androidCss);
+                text = replace(ROOT_CSS, text, rootCss);
             }
-            text = replace(ANDROID_CSS, text, androidLink);
-            text = replace(ROOT_CSS, text, rootLink);
             if (name.equals(main)) text = injectRemote(text);
             if (!text.equals(original)) entry.setValue(text.getBytes(StandardCharsets.UTF_8));
         }
     }
 
+    private static int skipPreamble(String text, int start, boolean allowDoctype) {
+        int position = start;
+        while (position < text.length()) {
+            char ch = text.charAt(position);
+            if (Character.isWhitespace(ch) || ch == '\uFEFF') {
+                position++;
+            } else if (text.startsWith("<!--", position)) {
+                int end = text.indexOf("-->", position + 4);
+                if (end < 0) break;
+                position = end + 3;
+            } else if (allowDoctype && text.regionMatches(true, position, "<!doctype", 0, 9)) {
+                int end = tagEnd(text, position + 9);
+                if (end < 0) break;
+                position = end;
+                allowDoctype = false;
+            } else {
+                break;
+            }
+        }
+        return position;
+    }
+
     private static String injectRemote(String text) {
-        Matcher head = HEAD.matcher(text);
-        if (head.find()) return insert(text, head.end(), REMOTE_SCRIPT);
-        Matcher html = HTML.matcher(text);
-        if (html.find()) return insert(text, html.end(), "<head>" + REMOTE_SCRIPT + "</head>");
-        Matcher doctype = DOCTYPE.matcher(text);
-        return insert(text, doctype.find() ? doctype.end() : 0, REMOTE_SCRIPT);
+        List<HtmlTag> tags = htmlTags(text);
+        int position = skipPreamble(text, 0, true);
+        HtmlTag html = tags.stream().filter(tag -> tag.name().equals("html") && tag.start() == position).findFirst().orElse(null);
+        int headPosition = html == null ? position : skipPreamble(text, html.end(), false);
+        HtmlTag head = tags.stream().filter(tag -> tag.name().equals("head") && tag.start() == headPosition).findFirst().orElse(null);
+        if (head != null) return insert(text, head.end(), REMOTE_SCRIPT);
+        if (html != null) return insert(text, html.end(), "<head>" + REMOTE_SCRIPT + "</head>");
+        return insert(text, position, REMOTE_SCRIPT);
     }
 
     private static String insert(String text, int offset, String value) {
